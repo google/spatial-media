@@ -7,6 +7,8 @@ ffmpeg -y -f lavfi -i testsrc -vf scale=320:240 -vcodec libvpx-vp9 -t 0.05 data/
 ffmpeg -y -f lavfi -i testsrc -vf scale=32:24 -vcodec prores -t 0.05 data/testsrc_32x24_prores.mov
 
 """
+import io
+import struct
 import unittest
 import os
 
@@ -162,6 +164,77 @@ class TestGenerateSphericalXml(unittest.TestCase):
         xml = metadata_utils.generate_spherical_xml(projection='none')
         self.assertNotIn('equirectangular', xml)
         self.assertIn('<GSpherical:Spherical>false</GSpherical:Spherical>', xml)
+
+class TestTruncatedBoxes(unittest.TestCase):
+    """Regression tests for #328: truncated MP4s must not crash unpack."""
+
+    def test_container_load_truncated_header(self):
+        from spatialmedia.mpeg import container
+        fh = io.BytesIO(b"\x00\x00")
+        self.assertIsNone(container.load(fh, 0, 2))
+
+    def test_box_load_truncated_header(self):
+        from spatialmedia.mpeg import box
+        fh = io.BytesIO(b"\x00\x00\x00")
+        self.assertIsNone(box.load(fh, 0, 3))
+
+    def test_box_load_truncated_largesize(self):
+        from spatialmedia.mpeg import box
+        data = struct.pack(">I", 1) + b"free" + b"\x00\x00\x00\x00"
+        fh = io.BytesIO(data)
+        self.assertIsNone(box.load(fh, 0, len(data)))
+
+    def test_container_load_truncated_largesize(self):
+        from spatialmedia.mpeg import container
+        data = struct.pack(">I", 1) + b"moov" + b"\x00\x00\x00\x00"
+        fh = io.BytesIO(data)
+        self.assertIsNone(container.load(fh, 0, len(data)))
+
+    def test_container_load_truncated_sound_sample_description(self):
+        from spatialmedia.mpeg import container
+        data = struct.pack(">I", 10) + b"mp4a" + b"\x00\x00"
+        fh = io.BytesIO(data)
+        self.assertIsNone(container.load(fh, 0, len(data)))
+
+    def test_container_load_truncated_video_sample_description(self):
+        from spatialmedia.mpeg import container
+        data = struct.pack(">I", 10) + b"avc1" + b"\x00\x00"
+        fh = io.BytesIO(data)
+        self.assertIsNone(container.load(fh, 0, len(data)))
+
+    def test_sa3d_load_truncated_header(self):
+        from spatialmedia.mpeg import sa3d
+        fh = io.BytesIO(b"\x00\x00")
+        self.assertIsNone(sa3d.load(fh, 0, 2))
+
+    def test_sv3d_load_truncated_header(self):
+        from spatialmedia.mpeg import sv3d
+        fh = io.BytesIO(b"\x00\x00")
+        self.assertIsNone(sv3d.load(fh, 0, 2))
+
+    def test_load_multiple_truncated_trailing_box(self):
+        from spatialmedia.mpeg import container
+        data = struct.pack(">I", 8) + b"free" + b"\x00\x00\x00\x00\x00"
+        fh = io.BytesIO(data)
+        loaded = container.load_multiple(fh, 0, len(data))
+        self.assertEqual(len(loaded), 1)
+
+    def test_load_multiple_exact_8_byte_boundary(self):
+        from spatialmedia.mpeg import container
+        data = struct.pack(">I", 8) + b"free"
+        fh = io.BytesIO(data)
+        loaded = container.load_multiple(fh, 0, len(data))
+        self.assertEqual(len(loaded), 1)
+        self.assertEqual(loaded[0].name, b"free")
+
+    def test_box_load_valid_header(self):
+        from spatialmedia.mpeg import box
+        data = struct.pack(">I", 8) + b"free"
+        fh = io.BytesIO(data)
+        loaded = box.load(fh, 0, len(data))
+        self.assertIsNotNone(loaded)
+        self.assertEqual(loaded.name, b"free")
+
 
 if __name__ == '__main__':
     try:

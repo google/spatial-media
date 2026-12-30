@@ -41,10 +41,14 @@ def load(fh, position=None, end=None):
         position = fh.tell()
 
     fh.seek(position)
+    header = fh.read(8)
+    if len(header) < 8 or (end is not None and position + 8 > end):
+        print("Error, truncated SA3D box header at {}".format(position))
+        return None
     new_box = SA3DBox()
     new_box.position = position
-    size = struct.unpack(">I", fh.read(4))[0]
-    name = fh.read(4)
+    size = struct.unpack(">I", header[:4])[0]
+    name = header[4:8]
 
     if (name != constants.TAG_SA3D):
         print("Error: box is not an SA3D box.")

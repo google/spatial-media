@@ -33,8 +33,12 @@ def load(fh, position, end):
 
     fh.seek(position)
     header_size = 8
-    size = struct.unpack(">I", fh.read(4))[0]
-    name = fh.read(4)
+    header = fh.read(8)
+    if len(header) < 8 or position + 8 > end:
+        print("Error, truncated box header at", position)
+        return None
+    size = struct.unpack(">I", header[:4])[0]
+    name = header[4:8]
     is_box = name not in constants.CONTAINERS_LIST
     # Handle the mp4a decompressor setting (wave -> mp4a).
     if name == constants.TAG_MP4A and size == 12:
@@ -47,7 +51,11 @@ def load(fh, position, end):
         return box.load(fh, position, end)
 
     if size == 1:
-        size = struct.unpack(">Q", fh.read(8))[0]
+        largesize = fh.read(8)
+        if len(largesize) < 8 or position + 16 > end:
+            print("Error, truncated largesize at", position)
+            return None
+        size = struct.unpack(">Q", largesize)[0]
         header_size = 16
 
     if size < 8:
@@ -63,8 +71,15 @@ def load(fh, position, end):
         padding = 8
     if name in constants.SOUND_SAMPLE_DESCRIPTIONS:
         current_pos = fh.tell()
+        if current_pos + 10 > position + size:
+            print("Error, truncated sound sample description at", position)
+            return None
         fh.seek(current_pos + 8)
-        sample_description_version = struct.unpack(">h", fh.read(2))[0]
+        ver_bytes = fh.read(2)
+        if len(ver_bytes) < 2:
+            print("Error, truncated sound sample description at", position)
+            return None
+        sample_description_version = struct.unpack(">h", ver_bytes)[0]
         fh.seek(current_pos)
 
         if sample_description_version == 0:
@@ -78,8 +93,15 @@ def load(fh, position, end):
                   sample_description_version)
     if name in constants.VIDEO_SAMPLE_DESCRIPTIONS:
         current_pos = fh.tell()
+        if current_pos + 10 > position + size:
+            print("Error, truncated video sample description at", position)
+            return None
         fh.seek(current_pos + 8)
-        sample_description_version = struct.unpack(">h", fh.read(2))[0]
+        ver_bytes = fh.read(2)
+        if len(ver_bytes) < 2:
+            print("Error, truncated video sample description at", position)
+            return None
+        sample_description_version = struct.unpack(">h", ver_bytes)[0]
         fh.seek(current_pos)
 
         padding = 78
@@ -104,7 +126,7 @@ def load(fh, position, end):
 
 def load_multiple(fh, position=None, end=None):
     loaded = list()
-    while (position + 4 < end):
+    while (position + 8 <= end):
         new_box = load(fh, position, end)
         if new_box is None:
             print("Error, failed to load box.")
