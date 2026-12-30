@@ -52,7 +52,7 @@ def load(fh, position, end):
 
     if size == 1:
         largesize = fh.read(8)
-        if len(largesize) < 8:
+        if len(largesize) < 8 or position + 16 > end:
             print("Error, truncated largesize at", position)
             return None
         size = struct.unpack(">Q", largesize)[0]
@@ -71,8 +71,15 @@ def load(fh, position, end):
         padding = 8
     if name in constants.SOUND_SAMPLE_DESCRIPTIONS:
         current_pos = fh.tell()
+        if current_pos + 10 > position + size:
+            print("Error, truncated sound sample description at", position)
+            return None
         fh.seek(current_pos + 8)
-        sample_description_version = struct.unpack(">h", fh.read(2))[0]
+        ver_bytes = fh.read(2)
+        if len(ver_bytes) < 2:
+            print("Error, truncated sound sample description at", position)
+            return None
+        sample_description_version = struct.unpack(">h", ver_bytes)[0]
         fh.seek(current_pos)
 
         if sample_description_version == 0:
@@ -86,8 +93,15 @@ def load(fh, position, end):
                   sample_description_version)
     if name in constants.VIDEO_SAMPLE_DESCRIPTIONS:
         current_pos = fh.tell()
+        if current_pos + 10 > position + size:
+            print("Error, truncated video sample description at", position)
+            return None
         fh.seek(current_pos + 8)
-        sample_description_version = struct.unpack(">h", fh.read(2))[0]
+        ver_bytes = fh.read(2)
+        if len(ver_bytes) < 2:
+            print("Error, truncated video sample description at", position)
+            return None
+        sample_description_version = struct.unpack(">h", ver_bytes)[0]
         fh.seek(current_pos)
 
         padding = 78

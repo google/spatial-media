@@ -49,7 +49,7 @@ def load(fh, position, end):
 
     if size == 1:
         largesize = fh.read(8)
-        if len(largesize) < 8:
+        if len(largesize) < 8 or position + 16 > end:
             print("Error, truncated largesize at {}".format(position))
             return None
         size = struct.unpack(">Q", largesize)[0]

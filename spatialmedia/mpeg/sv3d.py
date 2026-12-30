@@ -49,8 +49,12 @@ def load(fh, position=None, end=None):
         position = fh.tell()
 
     fh.seek(position)
-    size = struct.unpack(">I", fh.read(4))[0]
-    name = fh.read(4)
+    header = fh.read(8)
+    if len(header) < 8 or (end is not None and position + 8 > end):
+        print("Error, truncated SV3D box header at {}".format(position))
+        return None
+    size = struct.unpack(">I", header[:4])[0]
+    name = header[4:8]
 
     if name == constants.TAG_SVHD:
         box = SVHDBox()
